@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f4ef">
+    <title>Atro Voice — Natal chart narrator</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #242323;
+        background: #f7f4ef;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        --muted: #716d68;
+        --line: #e8e2d9;
+        --plum: #765468;
+        --plum-dark: #614356;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 87% 2%, rgba(216, 199, 210, .38), transparent 28rem),
+          #f7f4ef;
+      }
+
+      button, select, textarea, input { font: inherit; }
+
+      .page { width: min(100% - 40px, 1040px); margin: 0 auto; padding: 34px 0 52px; }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 56px;
+      }
+
+      .brand { display: flex; align-items: center; gap: 11px; font-weight: 700; letter-spacing: -.03em; }
+      .brand-mark {
+        display: grid;
+        width: 35px;
+        height: 35px;
+        place-items: center;
+        border-radius: 12px;
+        color: white;
+        background: var(--plum);
+        font-size: 19px;
+      }
+      .local-note { color: var(--muted); font-size: 13px; }
+
+      .intro { max-width: 680px; margin: 0 auto 30px; text-align: center; }
+      .eyebrow {
+        margin: 0 0 12px;
+        color: var(--plum);
+        font-size: 12px;
+        font-weight: 750;
+        letter-spacing: .13em;
+        text-transform: uppercase;
+      }
+      h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(36px, 6vw, 54px); font-weight: 500; letter-spacing: -.045em; }
+      .intro p:last-child { margin: 14px 0 0; color: var(--muted); font-size: 16px; line-height: 1.65; }
+
+      .workspace {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: rgba(255, 255, 255, .88);
+        box-shadow: 0 18px 56px rgba(65, 48, 57, .07);
+      }
+      .editor { padding: 25px 28px 22px; }
+      .editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 13px; }
+      label, .field-label { color: #35312f; font-size: 13px; font-weight: 700; }
+      .sample-button {
+        padding: 5px 0;
+        border: 0;
+        color: var(--plum);
+        background: none;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 650;
+      }
+      .sample-button:hover { color: var(--plum-dark); text-decoration: underline; }
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: 230px;
+        resize: vertical;
+        padding: 17px 18px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        outline: none;
+        color: #35312f;
+        background: #fff;
+        font-size: 15px;
+        line-height: 1.75;
+        transition: border-color .15s, box-shadow .15s;
+      }
+      textarea::placeholder { color: #a19b95; }
+      textarea:focus, select:focus, input:focus-visible, button:focus-visible {
+        outline: 3px solid rgba(118, 84, 104, .2);
+        outline-offset: 2px;
+      }
+      textarea:focus, select:focus { border-color: var(--plum); }
+      .editor-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 9px; color: var(--muted); font-size: 12px; }
+
+      .settings {
+        display: grid;
+        grid-template-columns: minmax(180px, 1.3fr) repeat(2, minmax(145px, 1fr));
+        gap: 20px;
+        padding: 22px 28px;
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        background: #fcfbf9;
+      }
+      .setting { min-width: 0; }
+      .setting label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+      .setting output { color: var(--muted); font-weight: 500; }
+      select {
+        width: 100%;
+        min-height: 39px;
+        padding: 0 32px 0 11px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: #35312f;
+        background: white;
+      }
+      input[type="range"] { width: 100%; accent-color: var(--plum); }
+
+      .player {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 20px 28px;
+      }
+      .status { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+      .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #c8c2bc; }
+      .status[data-state="playing"] .status-dot { background: #729879; box-shadow: 0 0 0 4px rgba(114, 152, 121, .12); }
+      .status[data-state="paused"] .status-dot { background: #d29d58; }
+      .controls { display: flex; gap: 9px; }
+      .controls button {
+        min-height: 42px;
+        padding: 0 16px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        color: #393432;
+        background: white;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 650;
+      }
+      .controls button:hover:not(:disabled) { border-color: #c9b9c3; background: #fbf8fa; }
+      .controls button:disabled { cursor: not-allowed; opacity: .46; }
+      .controls .primary { min-width: 122px; border-color: var(--plum); color: white; background: var(--plum); }
+      .controls .primary:hover:not(:disabled) { border-color: var(--plum-dark); background: var(--plum-dark); }
+
+      .privacy { margin: 16px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; text-align: center; }
+      @media (max-width: 650px) {
+        .page { width: min(100% - 28px, 520px); padding-top: 22px; }
+        header { margin-bottom: 40px; }
+        .local-note { max-width: 120px; text-align: right; }
+        .intro { margin-bottom: 24px; }
+        .editor { padding: 20px 18px 17px; }
+        textarea { min-height: 205px; }
+        .settings { grid-template-columns: 1fr 1fr; gap: 18px 14px; padding: 19px 18px; }
+        .setting:first-child { grid-column: 1 / -1; }
+        .player { align-items: stretch; flex-direction: column; padding: 17px 18px; }
+        .controls { display: grid; grid-template-columns: repeat(3, 1fr); }
+        .controls button { padding: 0 7px; }
+        .controls .primary { min-width: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header>
+        <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span>Atro Voice</span></div>
+        <span class="local-note">A quiet space for your chart readings</span>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">Natal chart narrator</p>
+        <h1 id="page-title">Give your reading a voice.</h1>
+        <p>Turn your written chart interpretation into a spoken narrative, ready to share with your client.</p>
+      </section>
+
+      <section class="workspace" aria-label="Text to speech studio">
+        <div class="editor">
+          <div class="editor-heading">
+            <label for="narrative">Your natal chart narrative</label>
+            <button class="sample-button" id="sample-button" type="button">Try a sample</button>
+          </div>
+          <textarea id="narrative" placeholder="Write or paste your chart reading here…&#10;&#10;For example, describe the placements, patterns, and themes you want your client to hear." aria-describedby="text-help"></textarea>
+          <div class="editor-footer">
+            <span id="text-help">Your text stays in this browser.</span>
+            <span id="word-count">0 words · about 0 min</span>
+          </div>
+        </div>
+
+        <div class="settings" aria-label="Voice settings">
+          <div class="setting">
+            <label for="voice">Voice</label>
+            <select id="voice" aria-label="Speech voice"></select>
+          </div>
+          <div class="setting">
+            <label for="rate">Speaking pace <output id="rate-value" for="rate">1.0×</output></label>
+            <input id="rate" type="range" min="0.7" max="1.3" step="0.1" value="1" aria-label="Speaking pace">
+          </div>
+          <div class="setting">
+            <label for="pitch">Pitch <output id="pitch-value" for="pitch">1.0</output></label>
+            <input id="pitch" type="range" min="0.8" max="1.2" step="0.1" value="1" aria-label="Voice pitch">
+          </div>
+        </div>
+
+        <div class="player">
+          <div class="status" id="status" data-state="ready" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span><span id="status-text">Ready when you are</span>
+          </div>
+          <div class="controls" aria-label="Playback controls">
+            <button class="primary" id="play-button" type="button" disabled>▶ &nbsp; Listen</button>
+            <button id="pause-button" type="button" disabled>Ⅱ &nbsp; Pause</button>
+            <button id="stop-button" type="button" disabled>■ &nbsp; Stop</button>
+          </div>
+        </div>
+      </section>
+      <p class="privacy">Audio is spoken using your browser's built-in voice. Atro Voice does not upload or save your narrative.</p>
+    </main>
+
+    <script>
+      (() => {
+        const textInput = document.querySelector("#narrative");
+        const voiceSelect = document.querySelector("#voice");
+        const playButton = document.querySelector("#play-button");
+        const pauseButton = document.querySelector("#pause-button");
+        const stopButton = document.querySelector("#stop-button");
+        const status = document.querySelector("#status");
+        const statusText = document.querySelector("#status-text");
+        const wordCount = document.querySelector("#word-count");
+        const synthesis = window.speechSynthesis;
+        let voices = [];
+
+        function setStatus(message, state = "ready") {
+          statusText.textContent = message;
+          status.dataset.state = state;
+        }
+
+        function updateControls() {
+          const hasText = textInput.value.trim().length > 0;
+          const supported = Boolean(synthesis && "SpeechSynthesisUtterance" in window);
+          playButton.disabled = !hasText || !supported;
+          pauseButton.disabled = !supported || !synthesis.speaking;
+          pauseButton.textContent = synthesis && synthesis.paused ? "▶  Resume" : "Ⅱ  Pause";
+          stopButton.disabled = !supported || !synthesis.speaking;
+          if (!supported) setStatus("Speech playback is not supported in this browser");
+        }
+
+        function updateWordCount() {
+          const words = textInput.value.trim().match(/\S+/g) || [];
+          const minutes = words.length ? Math.max(1, Math.ceil(words.length / 130)) : 0;
+          wordCount.textContent = `${words.length} ${words.length === 1 ? "word" : "words"} · about ${minutes} min`;
+          if (!synthesis?.speaking) updateControls();
+        }
+
+        function loadVoices() {
+          if (!synthesis) return;
+          const selectedVoice = voices[Number(voiceSelect.value)]?.name;
+          voices = synthesis.getVoices();
+          voiceSelect.replaceChildren();
+          if (!voices.length) {
+            const option = document.createElement("option");
+            option.textContent = "System default";
+            option.value = "";
+            voiceSelect.append(option);
+            return;
+          }
+          voices.forEach((voice, index) => {
+            const option = document.createElement("option");
+            option.value = String(index);
+            option.textContent = `${voice.name} — ${voice.lang}${voice.default ? " (Default)" : ""}`;
+            voiceSelect.append(option);
+          });
+          const previousIndex = voices.findIndex(voice => voice.name === selectedVoice);
+          const defaultIndex = voices.findIndex(voice => voice.default);
+          voiceSelect.value = String(previousIndex >= 0 ? previousIndex : Math.max(defaultIndex, 0));
+        }
+
+        textInput.addEventListener("input", updateWordCount);
+        document.querySelector("#rate").addEventListener("input", event => {
+          document.querySelector("#rate-value").textContent = `${Number(event.target.value).toFixed(1)}×`;
+        });
+        document.querySelector("#pitch").addEventListener("input", event => {
+          document.querySelector("#pitch-value").textContent = Number(event.target.value).toFixed(1);
+        });
+        document.querySelector("#sample-button").addEventListener("click", () => {
+          textInput.value = "Your Sun in Taurus brings a steady, thoughtful warmth to the way you move through life. You have a gift for creating something lasting from what matters most to you. With your Moon in Pisces, your inner world is deeply intuitive and compassionate. Give yourself room to feel your way forward, while letting that grounded Taurus Sun remind you that small, consistent steps can turn your most tender hopes into something real.";
+          updateWordCount();
+          textInput.focus();
+        });
+        playButton.addEventListener("click", () => {
+          const text = textInput.value.trim();
+          if (!text || !synthesis) return;
+          synthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(text);
+          const voiceIndex = Number(voiceSelect.value);
+          if (voices[voiceIndex]) utterance.voice = voices[voiceIndex];
+          utterance.rate = Number(document.querySelector("#rate").value);
+          utterance.pitch = Number(document.querySelector("#pitch").value);
+          utterance.onstart = () => { setStatus("Reading your narrative…", "playing"); updateControls(); };
+          utterance.onend = () => { setStatus("Narrative complete"); updateControls(); };
+          utterance.onerror = event => {
+            setStatus(event.error === "canceled" || event.error === "interrupted" ? "Playback stopped" : "Could not play this narrative");
+            updateControls();
+          };
+          synthesis.speak(utterance);
+          setStatus("Starting playback…", "playing");
+          updateControls();
+        });
+        pauseButton.addEventListener("click", () => {
+          if (!synthesis) return;
+          if (synthesis.paused) {
+            synthesis.resume();
+            setStatus("Reading your narrative…", "playing");
+          } else {
+            synthesis.pause();
+            setStatus("Playback paused", "paused");
+          }
+          updateControls();
+        });
+        stopButton.addEventListener("click", () => {
+          synthesis?.cancel();
+          setStatus("Playback stopped");
+          updateControls();
+        });
+        if (synthesis) {
+          loadVoices();
+          synthesis.addEventListener("voiceschanged", loadVoices);
+        }
+        updateWordCount();
+      })();
+    </script>
+  </body>
+</html>
