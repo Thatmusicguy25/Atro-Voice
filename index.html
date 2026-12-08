@@ -159,6 +159,21 @@
       .controls button:disabled { cursor: not-allowed; opacity: .46; }
       .controls .primary { min-width: 122px; border-color: var(--plum); color: white; background: var(--plum); }
       .controls .primary:hover:not(:disabled) { border-color: var(--plum-dark); background: var(--plum-dark); }
+      .export-controls { display: flex; justify-content: flex-end; gap: 9px; width: 100%; }
+      .export-controls button {
+        min-height: 38px;
+        padding: 0 13px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        color: var(--plum-dark);
+        background: white;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 650;
+      }
+      .export-controls button:hover:not(:disabled) { border-color: #c9b9c3; background: #fbf8fa; }
+      .export-controls button:disabled { cursor: not-allowed; opacity: .46; }
+      .export-help { width: 100%; margin: -7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; text-align: right; }
 
       .privacy { margin: 16px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; text-align: center; }
       @media (max-width: 650px) {
@@ -174,6 +189,9 @@
         .controls { display: grid; grid-template-columns: repeat(3, 1fr); }
         .controls button { padding: 0 7px; }
         .controls .primary { min-width: 0; }
+        .export-controls { display: grid; grid-template-columns: 1fr 1fr; }
+        .export-controls button { padding: 0 7px; }
+        .export-help { text-align: left; }
       }
     </style>
   </head>
@@ -227,9 +245,14 @@
             <button id="pause-button" type="button" disabled>Ⅱ &nbsp; Pause</button>
             <button id="stop-button" type="button" disabled>■ &nbsp; Stop</button>
           </div>
+          <div class="export-controls" aria-label="Export narrative">
+            <button id="download-text-button" type="button" disabled>↓ &nbsp; Download text</button>
+            <button id="record-audio-button" type="button" disabled>● &nbsp; Record audio</button>
+          </div>
+          <p class="export-help">Text downloads as .txt. Audio recording captures this browser tab; choose this tab and enable audio when prompted. Audio downloads as .webm or .mp4, depending on browser support.</p>
         </div>
       </section>
-      <p class="privacy">Audio is spoken using your browser's built-in voice. Atro Voice does not upload or save your narrative.</p>
+      <p class="privacy">Speech uses your browser's built-in voice. Your narrative is not uploaded or saved by Atro Voice.</p>
     </main>
 
     <script>
@@ -239,11 +262,16 @@
         const playButton = document.querySelector("#play-button");
         const pauseButton = document.querySelector("#pause-button");
         const stopButton = document.querySelector("#stop-button");
+        const downloadTextButton = document.querySelector("#download-text-button");
+        const recordAudioButton = document.querySelector("#record-audio-button");
         const status = document.querySelector("#status");
         const statusText = document.querySelector("#status-text");
         const wordCount = document.querySelector("#word-count");
         const synthesis = window.speechSynthesis;
         let voices = [];
+        let recording = null;
+        let recordedChunks = [];
+        let captureStream = null;
 
         function setStatus(message, state = "ready") {
           statusText.textContent = message;
@@ -257,6 +285,8 @@
           pauseButton.disabled = !supported || !synthesis.speaking;
           pauseButton.textContent = synthesis && synthesis.paused ? "▶  Resume" : "Ⅱ  Pause";
           stopButton.disabled = !supported || !synthesis.speaking;
+          downloadTextButton.disabled = !hasText;
+          recordAudioButton.disabled = !hasText || !supported || !navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder || Boolean(recording);
           if (!supported) setStatus("Speech playback is not supported in this browser");
         }
 
@@ -290,6 +320,48 @@
           voiceSelect.value = String(previousIndex >= 0 ? previousIndex : Math.max(defaultIndex, 0));
         }
 
+        function downloadBlob(blob, filename) {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = filename;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function stopRecording() {
+          if (recording && recording.state !== "inactive") recording.stop();
+        }
+
+        function speak(text, recorder = null) {
+          synthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(text);
+          const voiceIndex = Number(voiceSelect.value);
+          if (voices[voiceIndex]) utterance.voice = voices[voiceIndex];
+          utterance.rate = Number(document.querySelector("#rate").value);
+          utterance.pitch = Number(document.querySelector("#pitch").value);
+          utterance.onstart = () => { setStatus(recorder ? "Recording your spoken narrative…" : "Reading your narrative…", "playing"); updateControls(); };
+          utterance.onend = () => {
+            if (recorder && recording === recorder) {
+              setStatus("Preparing your audio download…");
+              stopRecording();
+            } else {
+              setStatus("Narrative complete");
+            }
+            updateControls();
+          };
+          utterance.onerror = event => {
+            if (recorder && recording === recorder) stopRecording();
+            setStatus(event.error === "canceled" || event.error === "interrupted" ? "Playback stopped" : "Could not play this narrative");
+            updateControls();
+          };
+          synthesis.speak(utterance);
+          setStatus(recorder ? "Starting audio recording…" : "Starting playback…", recorder ? "playing" : "ready");
+          updateControls();
+        }
+
         textInput.addEventListener("input", updateWordCount);
         document.querySelector("#rate").addEventListener("input", event => {
           document.querySelector("#rate-value").textContent = `${Number(event.target.value).toFixed(1)}×`;
@@ -302,24 +374,71 @@
           updateWordCount();
           textInput.focus();
         });
+        downloadTextButton.addEventListener("click", () => {
+          const text = textInput.value.trim();
+          if (!text) return;
+          downloadBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), "natal-chart-narrative.txt");
+          setStatus("Narrative text downloaded");
+        });
         playButton.addEventListener("click", () => {
           const text = textInput.value.trim();
           if (!text || !synthesis) return;
-          synthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(text);
-          const voiceIndex = Number(voiceSelect.value);
-          if (voices[voiceIndex]) utterance.voice = voices[voiceIndex];
-          utterance.rate = Number(document.querySelector("#rate").value);
-          utterance.pitch = Number(document.querySelector("#pitch").value);
-          utterance.onstart = () => { setStatus("Reading your narrative…", "playing"); updateControls(); };
-          utterance.onend = () => { setStatus("Narrative complete"); updateControls(); };
-          utterance.onerror = event => {
-            setStatus(event.error === "canceled" || event.error === "interrupted" ? "Playback stopped" : "Could not play this narrative");
+          speak(text);
+        });
+        recordAudioButton.addEventListener("click", async () => {
+          const text = textInput.value.trim();
+          if (!text || !synthesis || recording) return;
+          let stream;
+          try {
+            setStatus("Choose this tab and share its audio to record");
+            stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+            const audioTracks = stream.getAudioTracks();
+            if (!audioTracks.length) {
+              stream.getTracks().forEach(track => track.stop());
+              setStatus("No tab audio was shared. Try again and enable audio sharing.");
+              return;
+            }
+            const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(type => MediaRecorder.isTypeSupported(type));
+            const recorder = new MediaRecorder(new MediaStream(audioTracks), mimeType ? { mimeType } : undefined);
+            captureStream = stream;
+            recordedChunks = [];
+            recording = recorder;
+            recorder.addEventListener("dataavailable", event => {
+              if (event.data.size) recordedChunks.push(event.data);
+            });
+            recorder.addEventListener("stop", () => {
+              const blob = new Blob(recordedChunks, { type: recorder.mimeType || "audio/webm" });
+              const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+              recording = null;
+              captureStream?.getTracks().forEach(track => track.stop());
+              captureStream = null;
+              if (blob.size) {
+                downloadBlob(blob, `natal-chart-narrative.${extension}`);
+                setStatus("Audio recording downloaded");
+              } else {
+                setStatus("No audio was captured. Check the tab audio-sharing setting and try again.");
+              }
+              updateControls();
+            }, { once: true });
+            stream.getVideoTracks().forEach(track => {
+              track.addEventListener("ended", () => {
+                if (recording === recorder && recorder.state !== "inactive") {
+                  synthesis.cancel();
+                  stopRecording();
+                }
+              }, { once: true });
+            });
+            recorder.start();
+            speak(text, recorder);
+          } catch (error) {
+            stream?.getTracks().forEach(track => track.stop());
+            if (recording) {
+              recording = null;
+              captureStream = null;
+            }
+            setStatus(error.name === "NotAllowedError" ? "Audio recording was cancelled" : "Could not start audio recording in this browser");
             updateControls();
-          };
-          synthesis.speak(utterance);
-          setStatus("Starting playback…", "playing");
-          updateControls();
+          }
         });
         pauseButton.addEventListener("click", () => {
           if (!synthesis) return;
@@ -334,6 +453,7 @@
         });
         stopButton.addEventListener("click", () => {
           synthesis?.cancel();
+          stopRecording();
           setStatus("Playback stopped");
           updateControls();
         });
